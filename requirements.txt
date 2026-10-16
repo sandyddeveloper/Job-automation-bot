@@ -1,0 +1,57 @@
+# Web Scraping
+requests
+beautifulsoup4
+lxml
+selenium
+webdriver-manager
+
+# Data Processing
+pandas
+numpy
+
+# Database
+sqlalchemy
+psycopg2-binary
+
+# Environment Variables
+python-dotenv
+
+# Scheduling
+APScheduler
+
+# HTTP Requests
+httpx
+
+# Logging
+loguru
+
+# Email Extraction
+email-validator
+
+# Retry Failed Requests
+tenacity
+
+# Progress Bar
+tqdm
+
+# WhatsApp (Twilio)
+twilio
+
+# HTML Parsing
+html5lib
+
+# Date & Time
+python-dateutil
+
+# Excel Export
+openpyxl
+
+# Optional: AI/NLP (future use)
+openai
+
+# SaaS Backend API & Auth
+fastapi
+uvicorn[standard]
+bcrypt
+PyJWT
+python-multipart
