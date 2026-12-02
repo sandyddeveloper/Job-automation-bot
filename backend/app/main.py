@@ -17,38 +17,6 @@ def init_db_tables():
     """Create all new tables (users, user_preferences, user_job_matches) while preserving existing jobs."""
     logger.info("Initializing SQLite database tables...")
     Base.metadata.create_all(bind=engine)
-    
-    # Seed default demo user if none exists
-    db = SessionLocal()
-    try:
-        existing = db.query(User).filter(User.email == "demo@jobauto.com").first()
-        if not existing:
-            demo_user = User(
-                email="demo@jobauto.com",
-                hashed_password=get_password_hash("password123"),
-                full_name="Demo Candidate",
-                is_active=True,
-                is_superuser=True
-            )
-            db.add(demo_user)
-            db.commit()
-            db.refresh(demo_user)
-            
-            # Default preferences
-            demo_pref = UserPreference(
-                user_id=demo_user.id,
-                target_role="FastAPI Developer",
-                locations="Chennai",
-                experience="2 Years",
-                alert_email="demo@jobauto.com",
-                auto_apply=False,
-                email_alerts=True
-            )
-            db.add(demo_pref)
-            db.commit()
-            logger.info("Demo user provisioned: demo@jobauto.com / password123")
-    finally:
-        db.close()
 
 # Initialize FastAPI App
 app = FastAPI(

@@ -1,0 +1,80 @@
+@import "tailwindcss";
+@source "../**/*.{js,ts,jsx,tsx,mdx}";
+
+:root {
+  --font-primary: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-heading: 'Outfit', 'Plus Jakarta Sans', sans-serif;
+  
+  /* NextHire Dark Luxury Design Tokens */
+  --bg-app: #080713;
+  --bg-surface: #0d0b1e;
+  --bg-card: #120e29;
+  --bg-card-hover: #181335;
+  --border-subtle: #1f1a42;
+  --border-hover: #3b2f75;
+  --accent-purple: #7c3aed;
+  --accent-violet: #6366f1;
+  --accent-glow: #8b5cf6;
+  --text-white: #ffffff;
+  --text-muted: #8b8aa8;
+  --text-subtle: #5a5879;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  background-color: #080713;
+  color: #ffffff;
+  font-family: var(--font-primary);
+  min-height: 100vh;
+  overflow-x: hidden;
+}
+
+h1, h2, h3, h4, h5, h6 {
+  font-family: var(--font-heading);
+  letter-spacing: -0.02em;
+}
+
+/* Custom Scrollbar in Dark Violet Theme */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: #0a0818;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #27214e;
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #6366f1;
+}
+
+/* Glowing animations & utilities */
+@keyframes pulse-glow {
+  0%, 100% {
+    box-shadow: 0 0 20px rgba(124, 58, 237, 0.35);
+  }
+  50% {
+    box-shadow: 0 0 35px rgba(139, 92, 246, 0.6);
+  }
+}
+
+.glow-purple {
+  animation: pulse-glow 3s infinite ease-in-out;
+}
+
+@keyframes spin-slow {
+  0% { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
+}
+
+.animate-spin-slow {
+  animation: spin-slow 8s linear infinite;
+}

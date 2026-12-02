@@ -50,7 +50,7 @@ def generate_excel_report(jobs, filepath):
                 "Experience": j.get("experience", "2 Years"),
                 "Salary": j.get("salary", "Not Disclosed"),
                 "Key Skills": skills_str or default_stack_str,
-                "HR Email": j.get("hr_email", "Not Found"),
+                "HR Email": (j.get("hr_email") if (j.get("hr_email") and "@" in str(j.get("hr_email")) and not any(bad in str(j.get("hr_email")).lower() for bad in ["example.", "internshala.", "domain.", "test."])) else "Portal Application"),
                 "Apply Link": j.get("apply") or j.get("apply_link") or "#",
                 "Source": j.get("source", "Platform"),
                 "Date Posted": j.get("posted_date", datetime.now().strftime("%Y-%m-%d"))
@@ -158,7 +158,13 @@ def build_html_body(jobs, total_scraped, saved_count, duplicate_count):
         for idx, job in enumerate(jobs):
             bg_color = "#ffffff" if idx % 2 == 0 else "#f8fafc"
             apply_link = job.get("apply") or job.get("apply_link") or "#"
-            hr_email = job.get("hr_email") or "Not Found"
+            raw_hr = job.get("hr_email")
+            if raw_hr and "@" in str(raw_hr) and not any(bad in str(raw_hr).lower() for bad in ["example.", "internshala.", "domain.", "test."]):
+                hr_clean = str(raw_hr).strip()
+                hr_html = f'<a href="mailto:{hr_clean}" style="color: #0f766e; text-decoration: none; font-weight: 700; font-family: monospace; font-size: 11px;">{hr_clean}</a>'
+            else:
+                hr_html = '<span style="display: inline-block; background-color: #f1f5f9; color: #64748b; font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 4px; border: 1px solid #e2e8f0;">Portal Link</span>'
+
             is_today = job.get("is_today") or (job.get("posted_date") == today_str)
             comp_type = job.get("company_type") or "Startup"
             score_num = int(job.get("match_score", 75))
@@ -213,7 +219,7 @@ def build_html_body(jobs, total_scraped, saved_count, duplicate_count):
                     <div>{job.get('experience', '2 Years') or '2 Years'}</div>
                     {salary_html}
                 </td>
-                <td style="padding: 12px; color: #0f766e; font-family: monospace; font-size: 12px; vertical-align: middle;">{hr_email}</td>
+                <td style="padding: 12px; vertical-align: middle;">{hr_html}</td>
                 <td style="padding: 12px; text-align: center; vertical-align: middle;">
                     <a href="{apply_link}" target="_blank" style="display: inline-block; padding: 6px 14px; font-size: 12px; color: #ffffff; background-color: #2563eb; text-decoration: none; border-radius: 4px; font-weight: 600;">Apply</a>
                 </td>
@@ -301,15 +307,18 @@ def build_html_body(jobs, total_scraped, saved_count, duplicate_count):
     """
     return html
 
-def send_email_report(jobs, total_scraped_count, saved_count, duplicate_count):
+def send_email_report(jobs, total_scraped_count, saved_count, duplicate_count, recipient_email=None, role_name=None):
     """
-    Compile Excel sheet, build HTML alert, and email to RECEIVER_EMAIL (sandyddeveloper@gmail.com).
+    Compile Excel sheet, build HTML alert, and email to recipient_email or RECEIVER_EMAIL.
     """
-    logger.info(f"Preparing email report to {RECEIVER_EMAIL}...")
+    date_tag = datetime.now().strftime("%Y-%m-%d")
+    target_receiver = (recipient_email or RECEIVER_EMAIL or "").strip()
+    active_role_title = role_name or ROLE_DISPLAY_NAME
+    logger.info(f"Preparing email report to {target_receiver} for role '{active_role_title}'...")
     
     # Paths for temporary attachment files
     root_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
-    excel_dir = os.path.join(root_dir, "storage", "reports")
+    excel_dir = os.path.join(root_dir, "backend", "data", "reports")
     os.makedirs(excel_dir, exist_ok=True)
     excel_filename = f"jobs_report_{date_tag}.xlsx"
     excel_path = os.path.join(excel_dir, excel_filename)
@@ -320,8 +329,8 @@ def send_email_report(jobs, total_scraped_count, saved_count, duplicate_count):
     # Setup MIME Message
     msg = MIMEMultipart()
     msg['From'] = EMAIL or "Job Bot <jobbot@example.com>"
-    msg['To'] = RECEIVER_EMAIL
-    msg['Subject'] = f"Daily Job Alert Report - {saved_count} Jobs Found ({ROLE_DISPLAY_NAME}) ({date_tag})"
+    msg['To'] = target_receiver
+    msg['Subject'] = f"Daily Job Alert Report - {saved_count} Jobs Found ({active_role_title}) ({date_tag})"
     
     # Attach HTML body
     html_content = build_html_body(jobs, total_scraped_count, saved_count, duplicate_count)
@@ -345,7 +354,7 @@ def send_email_report(jobs, total_scraped_count, saved_count, duplicate_count):
     # Check SMTP credentials
     if not EMAIL or not EMAIL_PASSWORD or "@" not in EMAIL or "your-" in EMAIL:
         logger.warning("SMTP Email credentials not configured in .env! Skipping actual email send.")
-        logger.info(f"== TEST EMAIL CONTENT (to: {RECEIVER_EMAIL}) ==\n"
+        logger.info(f"== TEST EMAIL CONTENT (to: {target_receiver}) ==\n"
                     f"Subject: {msg['Subject']}\n"
                     f"Total Saved: {saved_count} | Duplicates: {duplicate_count}\n"
                     f"Report generated successfully and saved at: {excel_path}\n"
@@ -355,26 +364,35 @@ def send_email_report(jobs, total_scraped_count, saved_count, duplicate_count):
     # Attempt to send email directly using EMAIL and EMAIL_PASSWORD
     clean_email = EMAIL.strip()
     clean_password = EMAIL_PASSWORD.replace(" ", "").strip()
+    recipients = [e.strip() for e in target_receiver.split(",") if e.strip()]
+    if not recipients:
+        logger.error("No valid recipient email provided.")
+        return False
     
     try:
-        logger.info(f"Sending email report to {RECEIVER_EMAIL} via Gmail...")
+        logger.info(f"Sending email report to {recipients} via Gmail...")
+        server = None
         # Try SSL port 465 first
         try:
-            server = smtplib.SMTP_SSL("smtp.gmail.com", 465, timeout=15)
+            server = smtplib.SMTP_SSL("smtp.gmail.com", 465, timeout=20)
             server.login(clean_email, clean_password)
-            server.sendmail(clean_email, RECEIVER_EMAIL, msg.as_string())
-            server.quit()
-        except Exception:
-            # Fallback to TLS port 587
-            server = smtplib.SMTP("smtp.gmail.com", 587, timeout=15)
+        except Exception as ssl_err:
+            logger.warning(f"SSL 465 connection failed ({ssl_err}), attempting TLS 587...")
+            server = smtplib.SMTP("smtp.gmail.com", 587, timeout=20)
             server.ehlo()
             server.starttls()
             server.ehlo()
             server.login(clean_email, clean_password)
-            server.sendmail(clean_email, RECEIVER_EMAIL, msg.as_string())
-            server.quit()
-            
-        logger.info("Email report sent successfully.")
+
+        for recipient in recipients:
+            try:
+                server.sendmail(clean_email, recipient, msg.as_string())
+                logger.info(f"Email successfully delivered to: {recipient}")
+            except Exception as rcpt_err:
+                logger.error(f"Failed sending email to {recipient}: {rcpt_err}")
+
+        server.quit()
+        logger.info("Email report process completed successfully.")
         return True
     except Exception as e:
         logger.error(f"Failed to send email: {e}")

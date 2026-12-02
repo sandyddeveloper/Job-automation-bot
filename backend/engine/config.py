@@ -15,18 +15,12 @@ PROJECT_NAME = "Automation Job Alert"
 # Base directory resolution
 _PROJECT_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 
-# Resolve DATABASE_URL: env var -> storage/data/jobs.db -> jobs.db
+# Resolve DATABASE_URL: env var -> backend/data/jobs.db
 def _resolve_db_url():
     env_url = os.getenv("DATABASE_URL")
     if env_url:
         return env_url
-    storage_db = os.path.join(_PROJECT_ROOT, "storage", "data", "jobs.db")
-    root_db = os.path.join(_PROJECT_ROOT, "jobs.db")
-    if os.path.exists(storage_db):
-        return f"sqlite:///{storage_db}"
-    elif os.path.exists(root_db):
-        return f"sqlite:///{root_db}"
-    return f"sqlite:///{storage_db}"
+    return f"sqlite:///{os.path.join(_PROJECT_ROOT, 'backend', 'data', 'jobs.db')}"
 
 DATABASE_URL = _resolve_db_url()
 
@@ -47,25 +41,19 @@ EMAIL = os.getenv("EMAIL")
 EMAIL_PASSWORD = os.getenv("EMAIL_PASSWORD")
 SMTP_SERVER = os.getenv("SMTP_SERVER", "smtp.gmail.com")
 SMTP_PORT = int(os.getenv("SMTP_PORT", "587"))
-RECEIVER_EMAIL = os.getenv("RECEIVER_EMAIL", "indhusekar1609@gmail.com")
+RECEIVER_EMAIL = os.getenv("RECEIVER_EMAIL", "")
 
 # ==========================
 # EMAIL APPLICATION SETTINGS
 # ==========================
 
-CANDIDATE_NAME = os.getenv("CANDIDATE_NAME", "Indhu S")
+CANDIDATE_NAME = os.getenv("CANDIDATE_NAME", "Candidate")
 
 def _resolve_resume_path():
     env_path = os.getenv("RESUME_PATH")
     if env_path and os.path.exists(env_path):
         return env_path
-    storage_resume = os.path.join(_PROJECT_ROOT, "storage", "templates", "resume.pdf")
-    root_resume = os.path.join(_PROJECT_ROOT, "resume.pdf")
-    if os.path.exists(storage_resume):
-        return storage_resume
-    elif os.path.exists(root_resume):
-        return root_resume
-    return storage_resume
+    return os.path.join(_PROJECT_ROOT, "backend", "data", "resume.pdf")
 
 RESUME_PATH = _resolve_resume_path()
 EMAIL_SUBJECT_TEMPLATE = os.getenv("EMAIL_SUBJECT_TEMPLATE", "Application for {role} - {candidate_name}")
@@ -300,11 +288,43 @@ ROLE_PROFILES = {
             "Frontend Developer (React)", "React.js Developer", "React Full Stack Developer",
             "Full Stack Web Developer", "Associate React Developer", "Junior Web Developer"
         ]
+    },
+    "flutter_fastapi": {
+        "display_name": "Flutter & FastAPI Developer",
+        "search_queries": [
+            "Flutter Developer",
+            "FastAPI Developer",
+            "Flutter Mobile Developer",
+            "Python FastAPI Developer"
+        ],
+        "role_patterns": [
+            r'\bflutter\b',
+            r'\bdart\b',
+            r'\bfastapi\b',
+            r'\bfast\s*api\b',
+            r'\bpython\b'
+        ],
+        "role_keywords": ["flutter", "dart", "fastapi", "fast api", "python"],
+        "core_stack": ["flutter", "dart", "fastapi", "python", "bloc", "provider", "sqlalchemy", "postgresql", "docker", "rest", "git", "sqlite"],
+        "skills": [
+            "Flutter", "Dart", "FastAPI", "Python", "BLoC", "Provider", "Riverpod", "SQLAlchemy",
+            "RESTful API", "REST API", "Pydantic", "PostgreSQL", "SQLite", "Firebase",
+            "Docker", "AsyncIO", "Git", "GitHub", "Push Notifications", "CI/CD"
+        ],
+        "job_titles": [
+            "Flutter Developer", "FastAPI Developer", "Flutter App Developer", "Python FastAPI Developer",
+            "Mobile Developer (Flutter)", "Backend Developer (FastAPI)", "Flutter Engineer",
+            "FastAPI Engineer", "Junior Flutter Developer", "Junior FastAPI Developer"
+        ]
     }
 }
 
 def _resolve_role_profile(target):
     target_clean = str(target).strip().lower()
+
+    # Prioritize combined Flutter & FastAPI cluster
+    if "flutter" in target_clean and ("fastapi" in target_clean or "fast api" in target_clean or "python" in target_clean):
+        return ROLE_PROFILES["flutter_fastapi"]
 
     # Prioritize combined React, Web & Full Stack (MERN) cluster
     if any(k in target_clean for k in ["mern", "react, web", "react / web", "react web", "react developer, web"]) or (
@@ -343,6 +363,36 @@ CORE_STACK = _active_profile["core_stack"]
 SKILLS = _active_profile["skills"]
 JOB_TITLES = _active_profile["job_titles"]
 
+def set_active_role(target: str):
+    """
+    Dynamically change the active scraping role profile at runtime.
+    Recomputes display name, queries, regex patterns, keywords, and stack.
+    """
+    global TARGET_ROLE, _active_profile, ROLE_DISPLAY_NAME, SEARCH_QUERIES
+    global ROLE_PATTERNS, ROLE_KEYWORDS, CORE_STACK, SKILLS, JOB_TITLES
+    if not target or not target.strip():
+        return ROLE_DISPLAY_NAME
+    TARGET_ROLE = target.strip()
+    _active_profile = _resolve_role_profile(TARGET_ROLE)
+    ROLE_DISPLAY_NAME = _active_profile["display_name"]
+    SEARCH_QUERIES = _active_profile["search_queries"]
+    ROLE_PATTERNS = [re.compile(p, re.IGNORECASE) for p in _active_profile["role_patterns"]]
+    ROLE_KEYWORDS = _active_profile["role_keywords"]
+    CORE_STACK = _active_profile["core_stack"]
+    SKILLS = _active_profile["skills"]
+    JOB_TITLES = _active_profile["job_titles"]
+    return ROLE_DISPLAY_NAME
+
+def set_active_location(location: str):
+    """
+    Dynamically adjust target locations at runtime.
+    """
+    global LOCATIONS
+    if location and location.strip():
+        loc_list = [l.strip() for l in location.split(",") if l.strip()]
+        if loc_list:
+            LOCATIONS = loc_list
+
 def matches_target_role(role_title):
     """
     Check if a given role title matches the configured TARGET_ROLE.
@@ -361,6 +411,7 @@ def matches_ats_content(text):
         return False
     text_lower = str(text).lower()
     return any(k.lower() in text_lower for k in ROLE_KEYWORDS)
+
 # ==========================
 # COMPANY PAGES (Job Searching Platforms Alone vs Direct Company)
 # ==========================

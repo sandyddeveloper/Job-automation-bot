@@ -16,13 +16,8 @@ class Settings:
         if env_url:
             return env_url
         root_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
-        storage_db = os.path.join(root_dir, "storage", "data", "jobs.db")
-        root_db = os.path.join(root_dir, "jobs.db")
-        if os.path.exists(storage_db):
-            return f"sqlite:///{storage_db}"
-        elif os.path.exists(root_db):
-            return f"sqlite:///{root_db}"
-        return f"sqlite:///{storage_db}"
+        backend_db = os.path.join(root_dir, "backend", "data", "jobs.db")
+        return f"sqlite:///{backend_db}"
 
     DATABASE_URL: str = _get_database_url()
     

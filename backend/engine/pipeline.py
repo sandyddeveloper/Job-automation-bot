@@ -41,7 +41,7 @@ except ImportError:
 def setup_logging():
     """Configure loguru to log to stdout and rotate files daily."""
     root_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-    logs_dir = os.path.join(root_dir, "storage", "logs")
+    logs_dir = os.path.join(root_dir, "backend", "data", "logs")
     os.makedirs(logs_dir, exist_ok=True)
     
     # Clear previous sinks
@@ -269,12 +269,18 @@ def print_banner():
 # ==============================
 # Main Runner
 # ==============================
-def run():
+def run(target_role=None, location=None, experience=None, send_email=True, recipient_email=None):
+    if target_role:
+        config.set_active_role(target_role)
+    if location:
+        config.set_active_location(location)
+
     print_banner()
     setup_logging()
     logger.info("=" * 60)
     logger.info("Job Automation Bot by sandyddeveloper - Starting Execution")
     logger.info(f"Started : {datetime.now()}")
+    logger.info(f"Target Role: {config.ROLE_DISPLAY_NAME} | Email Alert: {'YES -> ' + str(recipient_email or config.RECEIVER_EMAIL) if send_email else 'NO (Skipped by user confirmation)'}")
     logger.info("=" * 60)
 
     # 1. Initialize DB
@@ -455,8 +461,59 @@ def run():
     else:
         logger.info("Auto-apply is disabled (APPLY=false in .env). Skipping applying part.")
 
-    # 10. Send Email Report (strictly email, containing ONLY newly saved jobs)
-    send_email_report(newly_saved_jobs, total_scraped, len(newly_saved_jobs), duplicates_removed + db_duplicates)
+    # 10. Send Email Report: Aggregate all top matching opportunities for this role
+    reported_jobs_map = {}
+    
+    # 10a. Prioritize all opportunities that passed today's filters
+    for j in filtered_jobs:
+        comp_key = (j.get("company") or "").lower().strip()
+        role_key = (j.get("role") or "").lower().strip()
+        sem_key = (comp_key, role_key)
+        if sem_key not in reported_jobs_map:
+            reported_jobs_map[sem_key] = j
+
+    # 10b. Augment with active high-scoring matching opportunities already stored in DB
+    try:
+        from backend.app.db.session import SessionLocal
+        from backend.app.db.models import Job
+        db = SessionLocal()
+        primary_kw = config.ROLE_KEYWORDS[0] if config.ROLE_KEYWORDS else "flutter"
+        db_matches = db.query(Job).filter(Job.role.ilike(f"%{primary_kw}%")).order_by(Job.match_score.desc()).limit(35).all()
+        for dj in db_matches:
+            d_dict = dj.to_dict()
+            comp_key = (d_dict.get("company") or "").lower().strip()
+            role_key = (d_dict.get("role") or "").lower().strip()
+            sem_key = (comp_key, role_key)
+            if sem_key not in reported_jobs_map:
+                reported_jobs_map[sem_key] = d_dict
+        db.close()
+    except Exception as e:
+        logger.error(f"Error loading existing DB matches for email: {e}")
+
+    # Prioritize and sort by match score descending, then recency
+    jobs_to_report = list(reported_jobs_map.values())
+    jobs_to_report.sort(key=lambda j: (
+        int(j.get("match_score", 75)),
+        1 if j.get("is_today") else 0
+    ), reverse=True)
+
+    # Cap to top 25 best matching opportunities for high quality and clean scannability
+    jobs_to_report = jobs_to_report[:25]
+    logger.info(f"Assembled {len(jobs_to_report)} top matching '{config.ROLE_DISPLAY_NAME}' opportunities for email alert.")
+
+    report_total = total_scraped if total_scraped > 0 else len(jobs_to_report)
+    if send_email:
+        logger.info(f"User confirmed email delivery. Sending report to {recipient_email or config.RECEIVER_EMAIL}...")
+        send_email_report(
+            jobs_to_report, 
+            report_total, 
+            len(jobs_to_report), 
+            duplicates_removed + db_duplicates,
+            recipient_email=recipient_email,
+            role_name=config.ROLE_DISPLAY_NAME
+        )
+    else:
+        logger.info("[Pipeline] User confirmed NOT to trigger email to self. Email dispatch skipped per user confirmation.")
 
     # 11. Clean up database (Keep database tidy by removing jobs older than 30 days)
     delete_expired_jobs(days=30)

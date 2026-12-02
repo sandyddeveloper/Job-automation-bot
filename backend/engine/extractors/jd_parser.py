@@ -96,19 +96,27 @@ def extract_skills_from_text(text, skill_list=None):
 
 def extract_recruiter_email_from_text(text):
     """
-    Extract direct hiring or careers emails mentioned in the job description.
+    Extract direct hiring or careers emails explicitly mentioned in the job description.
     """
     if not text:
         return None
     emails = EMAIL_REGEX.findall(text)
     for email in emails:
-        em_lower = email.lower()
+        em_lower = email.lower().strip()
         # Filter out common false positives and image/format extensions
-        if any(em_lower.endswith(ext) for ext in [".png", ".jpg", ".jpeg", ".gif", ".svg", ".webp"]):
+        if any(em_lower.endswith(ext) for ext in [".png", ".jpg", ".jpeg", ".gif", ".svg", ".webp", ".js", ".css"]):
             continue
-        if any(kw in em_lower for kw in ["careers", "hr", "talent", "recruitment", "jobs", "hiring", "apply", "join"]):
+        if "@" not in em_lower:
+            continue
+        local_part, domain = em_lower.split("@", 1)
+        # Block dummy and portal domains
+        if any(bad in domain for bad in ["example.", "test.", "sample.", "domain.", "internshala.", "linkedin.", "indeed.", "sentry.", "github.", "w3.", "schema."]):
+            continue
+        if any(local_part == bad for bad in ["noreply", "no-reply", "privacy", "abuse", "support", "help", "admin", "john", "jane"]):
+            continue
+        if any(kw in local_part for kw in ["careers", "hr", "talent", "recruitment", "jobs", "hiring", "apply", "join", "people"]):
             return email
-    return emails[0] if emails else None
+    return None
 
 def fetch_linkedin_full_jd(job_id):
     """

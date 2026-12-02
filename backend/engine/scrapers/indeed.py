@@ -4,6 +4,7 @@ from bs4 import BeautifulSoup
 from loguru import logger
 from urllib.parse import quote
 from datetime import datetime
+import threading
 from selenium import webdriver
 from selenium.webdriver.chrome.options import Options
 from selenium.webdriver.chrome.service import Service
@@ -13,6 +14,16 @@ try:
     from backend.engine.config import HEADERS, TARGET_ROLE
 except ImportError:
     from config import HEADERS, TARGET_ROLE
+
+_CHROME_DRIVER_PATH = None
+_CHROME_LOCK = threading.Lock()
+
+def _get_chromedriver_service():
+    global _CHROME_DRIVER_PATH
+    with _CHROME_LOCK:
+        if not _CHROME_DRIVER_PATH:
+            _CHROME_DRIVER_PATH = ChromeDriverManager().install()
+        return Service(_CHROME_DRIVER_PATH)
 
 def scrape_indeed(query=None, location="Chennai"):
     """
@@ -41,7 +52,7 @@ def scrape_indeed(query=None, location="Chennai"):
     
     driver = None
     try:
-        service = Service(ChromeDriverManager().install())
+        service = _get_chromedriver_service()
         driver = webdriver.Chrome(service=service, options=chrome_options)
         
         logger.info(f"Navigating to: {url}")

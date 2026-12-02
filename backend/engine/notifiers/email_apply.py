@@ -16,10 +16,10 @@ except ImportError:
 def load_cover_letter():
     """Load and return the cover letter template text from storage/templates or root."""
     root_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
-    storage_path = os.path.join(root_dir, "storage", "templates", "cover_letter.txt")
+    backend_path = os.path.join(root_dir, "backend", "data", "cover_letter.txt")
     root_path = os.path.join(root_dir, "cover_letter.txt")
     
-    filepath = storage_path if os.path.exists(storage_path) else root_path
+    filepath = backend_path if os.path.exists(backend_path) else root_path
     if not os.path.exists(filepath):
         # Return a fallback default if template file is deleted
         return (
@@ -31,61 +31,71 @@ def load_cover_letter():
     with open(filepath, "r", encoding="utf-8") as f:
         return f.read()
 
-def send_application_email(job, dry_run=False):
+def send_application_email(
+    job, 
+    dry_run=False, 
+    recipient_override=None, 
+    custom_cover_letter=None, 
+    candidate_name=None
+):
     """
-    Format cover letter, attach resume, and send email to the company HR.
+    Format cover letter, attach resume, and send email to the company HR or applicant test address.
     """
     company = job.get("company") or "Hiring Team"
     role = job.get("role") or "Software Engineer"
-    hr_email = job.get("hr_email")
     job_id = job.get("id")
+    hr_email = recipient_override or job.get("hr_email")
+    applicant_name = candidate_name or config.CANDIDATE_NAME or "Job Applicant"
 
     if not hr_email:
-        logger.warning(f"Skipping job ID {job_id} ({company}): No HR email found.")
+        logger.warning(f"Skipping job ID {job_id} ({company}): No destination email found.")
         return False
 
-    # 1. Verify Resume Path
+    # 1. Verify Resume Path (Optional - fallback if not found)
     resume_path = os.path.join(os.getcwd(), config.RESUME_PATH)
-    if not os.path.exists(resume_path):
-        logger.error(f"Resume file not found at: {resume_path}. Please place your resume there.")
-        return False
+    has_resume = os.path.exists(resume_path)
 
     # 2. Build Subject and Body
     subject = config.EMAIL_SUBJECT_TEMPLATE.format(
         role=role,
         company=company,
-        candidate_name=config.CANDIDATE_NAME
+        candidate_name=applicant_name
     )
     
-    cover_letter_tpl = load_cover_letter()
-    body = cover_letter_tpl.format(
-        company=company,
-        role=role,
-        candidate_name=config.CANDIDATE_NAME
-    )
+    if custom_cover_letter:
+        body = custom_cover_letter
+    else:
+        cover_letter_tpl = load_cover_letter()
+        body = cover_letter_tpl.format(
+            company=company,
+            role=role,
+            candidate_name=applicant_name
+        )
 
     # 3. Setup MIMEMultipart
     msg = MIMEMultipart()
-    msg['From'] = config.EMAIL or "Job Applicant <applicant@example.com>"
+    from_addr = config.EMAIL or "Job Applicant <applicant@example.com>"
+    msg['From'] = from_addr
     msg['To'] = hr_email
     msg['Subject'] = subject
     msg.attach(MIMEText(body, 'plain'))
 
-    # 4. Attach Resume
-    try:
-        filename = os.path.basename(resume_path)
-        with open(resume_path, 'rb') as f:
-            part = MIMEBase('application', 'octet-stream')
-            part.set_payload(f.read())
-            encode_base64(part)
-            part.add_header(
-                'Content-Disposition',
-                f'attachment; filename="{filename}"'
-            )
-            msg.attach(part)
-    except Exception as exc:
-        logger.error(f"Failed to attach resume {resume_path} to email: {exc}")
-        return False
+    # 4. Attach Resume if present
+    if has_resume:
+        try:
+            filename = os.path.basename(resume_path)
+            with open(resume_path, 'rb') as f:
+                part = MIMEBase('application', 'octet-stream')
+                part.set_payload(f.read())
+                encode_base64(part)
+                part.add_header(
+                    'Content-Disposition',
+                    f'attachment; filename="{filename}"'
+                )
+                msg.attach(part)
+        except Exception as exc:
+            logger.warning(f"Could not attach resume {resume_path} to email: {exc}")
+
 
     # 5. Handle Dry Run
     if dry_run:
